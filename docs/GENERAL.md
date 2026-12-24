@@ -74,7 +74,7 @@ The application database stores Local CEO-specific user data, companies, members
 - `Company`: Multi-tenant organization entity.
 - `CompanyMembership`: Join entity connecting `User` and `Company` with membership-specific role metadata.
 - `Invitation`: Pending company access offer with secure token hashing, expiry, and lifecycle tracking.
-- `Notification`: Generic recipient-oriented application notification with read/unread state and optional company context.
+- `Notification`: Generic recipient-oriented application notification with read/unread state, optional company context, and a nullable unique `dedupeKey` for idempotent creation. The deduplication migration is applied.
 
 ### Current Company Model
 
@@ -225,9 +225,12 @@ Current functionality includes:
   - Invitations tab: Protected by `members.invite` permission, multi-status filter (default `PENDING`, multi-select, empty selection via `status=ALL`), multi-role filter (`inviteRoles`), pagination, and revocation action.
 - `InviteMemberDialog`: Modal with React Hook Form + Zod, `InputText`, `SimpleSelector`, server-side role options via `getAssignableInvitationRoles()`, duplicate prevention, and in-app notification creation for existing users.
 - `RevokeInvitationButton`: Action guarded by reusable `ConfirmationDialog` and atomic conditional updates in PostgreSQL.
+- Received Invitations on `/home`: Verified recipients can review invitations and accept or decline, including when they have no company membership. The section is retained as a temporary fallback alongside global notifications.
+- The invitation notification response dialog reloads current invitation state and reuses the existing authorized accept/decline actions; acceptance creates membership atomically.
+- Invitation reconciliation creates missing notifications for registered, verified recipients. A nullable generic `dedupeKey` with a unique index prevents duplicate notifications, including concurrent reconciliation, while preserving read state. The Prisma migration is applied.
 - Global toast foundation (`ToastProvider` / `useToast`) for ephemeral action feedback.
 
-> Full end-to-end runtime verification of the newly added multi-status filtering combinations and revocation flows in the live database remains pending. Recipient-side invitation UI (`/home` or workspace) is the immediate next task.
+> All 20 sender-side manual tests passed. Recipient invitation discovery, acceptance/membership creation, unread count, notification history, and Action Required behavior were manually verified. Remaining runtime scenarios are deferred, not failed; see [HANDOFF](./HANDOFF.md).
 
 ---
 
@@ -359,8 +362,8 @@ Later, agents may execute controlled actions with explicit human approval.
 | **1. Foundation**                  | Next.js project, UI foundation, Tailwind CSS, shadcn/ui                              | **Completed**                                                                                                                                                       |
 | **2. Authentication**              | Supabase SSR foundation, Google OAuth login, sessions, logout, protected routes      | **Completed**                                                                                                                                                       |
 | **3. Organizations**               | Application users, companies, memberships, creation, listing, and workspace context  | **Completed**                                                                                                                                                       |
-| **4. Authorization & Membership**  | Roles, permissions, member administration, notification foundation                   | **Completed in backend; UI toast foundation added**                                                                                                                 |
-| **5. Invitations & Notifications** | Invitation flow, notification persistence, recipient discovery, frontend integration | **Backend complete; Members/Invitations tabs, multi-status & role filters, invite modal, revocation flow, and shared UI implemented; runtime verification pending** |
+| **4. Authorization & Membership**  | Roles, permissions, member administration, notification foundation                   | **RBAC/members and notification foundation implemented; Phase 4.3 Member Administration is the next milestone**                                                      |
+| **5. Invitations & Notifications** | Invitation flow, notification persistence, recipient discovery, frontend integration | **Phases 5.8/5.9 implemented; sender-side 20-test suite passed and core recipient/notification behavior manually verified; remaining runtime cases deferred**           |
 | **6. Business Core**               | Products, inventory, customers, invoices, and sales                                  | Planned                                                                                                                                                             |
 | **7. Dashboard**                   | Revenue, sales, inventory, and business metrics                                      | Planned                                                                                                                                                             |
 | **8. Local CEO Agent**             | AI chat + company context + read-only business tools                                 | Planned                                                                                                                                                             |
@@ -395,27 +398,29 @@ Email/password authentication and password recovery remain intentionally deferre
 4.1 RBAC Foundation             → Completed
 4.2 Members                      → Completed
 4.3 Member Administration        → Planned
-4.4 Notification Foundation      → Completed (backend persistence only)
+4.4 Notification Foundation      → Completed (generic persistence and global UI)
 ```
 
 - **4.1 RBAC Foundation**: Built-in roles (`OWNER`, `ADMIN`, `MANAGER`, `FINANCE`, `VIEWER`), permission definitions, server-side permission checks evaluating `CompanyMembership` context. Authorization logic evaluates granular permissions (e.g. `hasPermission(context, "members.manage")`) rather than hardcoding role names. Extensible for future business module permissions.
 - **4.2 Members**: Workspace members listing page (`/companies/[slug]/members`) with role-aware filtering, server-side search and pagination, shared pagination, and a visible loading state while results reload without unmounting the filter controls.
 - **4.3 Member Administration**: Role change and member removal workflows. Server-side permission enforcement and **Owner Invariants** (company must always have at least 1 `OWNER`; final `OWNER` cannot be demoted or removed; ownership transfer requires elevated permissions).
-- **4.4 Notification Foundation**: Backend notification persistence is implemented as a generic recipient-based application capability (`Notification`) with optional `companyId`, read/unread tracking, user/actor context, and query helpers. UI delivery layers and global notification center remain pending.
+- **4.4 Notification Foundation**: The generic recipient-based `Notification` model/service includes optional `companyId`, actor context, read/unread state, and deduplication. The root `NotificationProvider`, global bell, unread counter, and responsive popover are implemented. Pagination/full history, real-time delivery, email, and push remain deferred.
 
 ### Phase 5 — Invitations & Notifications Breakdown
 
 ```text
-5.1 Invitation Foundation            → Completed (backend)
-5.2 Invitation Flow                  → Completed (backend)
-5.3 Invite Member Frontend           → Implemented in current repo (runtime verification pending)
-5.4 Members & Invitations Tabs       → Implemented in current repo (runtime verification pending)
-5.5 Multi-Status & Role Filters      → Implemented in current repo (runtime verification pending)
-5.6 Invitation Revocation Flow       → Implemented in current repo (runtime verification pending)
-5.7 Shared UI & Toast Foundation     → Implemented in current repo
-5.8 Received Invitations (Recipient) → Next Task (planned)
-5.9 Notification Center & UX         → Planned
+5.1 Invitation Foundation            → Implemented
+5.2 Invitation Flow                  → Implemented
+5.3 Invite Member Frontend           → Implemented
+5.4 Members & Invitations Tabs       → Implemented
+5.5 Multi-Status & Role Filters      → Implemented
+5.6 Invitation Revocation Flow       → Implemented
+5.7 Shared UI & Toast Foundation     → Implemented
+5.8 Received Invitations (Recipient) → Implemented; recipient core flow manually verified
+5.9 Global Actionable Notifications → Implemented; core recipient behavior manually verified
 ```
+
+All 20 sender-side manual tests passed. Recipient invitation discovery, acceptance/membership creation, unread count, notification history, and Action Required behavior were manually verified. Remaining runtime scenarios are deferred, not failed.
 
 - **5.1 Invitation Foundation**: `Invitation` entity stores `companyId`, invited email, target role, `inviterId`, hashed token, expiration, and lifecycle status. The database migration is applied and backend token utilities use SHA-256 hashing.
 - **5.2 Invitation Flow**: Server actions validate company membership and permissions, normalize email input, check duplicate invitations and existing memberships, and prevent invalid status transitions through conditional database updates.
@@ -424,8 +429,11 @@ Email/password authentication and password recovery remain intentionally deferre
 - **5.5 Multi-Status & Role Filters**: Powered by `MultiSelector`. The Invitations tab supports selecting multiple statuses (`PENDING`, `ACCEPTED`, `DECLINED`, `EXPIRED`, `REVOKED`) with default `PENDING` view, `status=ALL` for empty selection, and `inviteRoles` for invitable roles. Backend queries dynamically handle effective expiration.
 - **5.6 Invitation Revocation Flow**: Authorized members (`OWNER`, `ADMIN`) can revoke pending invitations for allowed roles via `RevokeInvitationButton`, `ConfirmationDialog`, and `revokeInvitationAction()`, with immediate toast feedback and route refresh.
 - **5.7 Shared UI & Toast Foundation**: A lightweight global toast system (`ToastProvider` / `useToast`) mounted in the root layout, along with shared UI controls (`MultiSelector`, `ConfirmationDialog`, `SimpleSelector`, `InputText`, `Button`, `Typography`, `AppIcon`).
-- **5.8 Received Invitations (Recipient UX)**: Recipient-side experience allowing authenticated users to see their pending invitations (`getMyPendingInvitations`), accept, or decline them.
-- **5.9 Notification Center & UX**: Global notification bell, unread count badge, notification popover, and notification center.
+- **5.8 Received Invitations (Recipient UX)**: Authenticated users can discover pending invitations addressed to their verified email on `/home` and respond using the existing server actions. The Home section remains as a temporary fallback alongside global notifications; reassess whether to retain it when development resumes.
+- **5.9 Global Actionable Notifications**: A root `NotificationProvider` supplies global notification state to Home and company-workspace desktop/mobile bells. The popover supports All, Unread, and Action Required filters, mark-all-as-read, and 30 recent notifications per filter. A typed interaction resolver handles informational, validated navigational, and actionable notifications; company invitations are the first actionable type.
+- Invitation reconciliation discovers pending invitations for verified recipients even when no Notification exists. Generic nullable `dedupeKey` uniqueness prevents duplicate creation, including concurrent reconciliation, while preserving `readAt`. The applied Prisma migration adds this generic key.
+- Notification read state is independent of invitation lifecycle. The Invitation remains the source of truth, and authorized recipient actions validate current state and email server-side; notification queries/mutations scope to the authenticated user.
+- Technical checks passed: lint, type-check, production build, Prisma validation, `git diff --check`, and 9 automated tests. Pagination/full history, real-time updates, and email/push delivery remain deferred.
 
 ---
 

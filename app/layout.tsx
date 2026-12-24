@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 
 import { ToastProvider } from "@/components/ui/toaster";
+import { NotificationProvider } from "@/features/notifications/components/notification-provider";
 import "./globals.css";
 
 const interSans = Inter({
@@ -33,7 +34,9 @@ export default function RootLayout({
       className={`${interSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans bg-background text-foreground">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <NotificationProvider>{children}</NotificationProvider>
+        </ToastProvider>
       </body>
     </html>
   );

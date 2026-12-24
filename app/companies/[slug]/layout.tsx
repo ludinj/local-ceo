@@ -3,6 +3,7 @@ import { getCompanyContext } from "@/lib/auth/company-context";
 import { CompanySidebar } from "@/features/companies/components/company-sidebar";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Typography } from "@/components/ui/typography";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 
 interface CompanyLayoutProps {
   children: ReactNode;
@@ -45,6 +46,7 @@ export default async function CompanyLayout({
             </Typography>
           </div>
           <div className="flex items-center gap-2">
+            <NotificationBell placement="header" />
             <Typography variant="muted" className="text-xs truncate max-w-32">
               {userEmail}
             </Typography>

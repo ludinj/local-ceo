@@ -102,6 +102,7 @@ model Notification {
   link        String?
   readAt      DateTime?
   metadata    Json?
+  dedupeKey   String?  @unique
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

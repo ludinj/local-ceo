@@ -19,7 +19,7 @@
 ## Current Project Status & Baseline
 
 - **Repository Path**: `/Users/mecbook/Desktop/react/local-ceo`
-- **Current Phase**: **Phase 5 — Member Invitations & Notifications (Backend foundation complete; Members and Invitations tabs, multi-status & role filters, invite modal, revocation flow with confirmation dialog, and shared UI components implemented in repo; runtime verification pending for latest filtering and revocation additions)**
+- **Current Phase**: **Phases 5.8 and 5.9 implemented. Sender-side manual verification (20 tests) passed; recipient discovery, acceptance/membership, unread count, notification history, and Action Required behavior manually verified. Remaining runtime scenarios are deferred, not failed. Next proposed milestone: Phase 4.3 — Member Administration.**
 - **Current Authentication Strategy**: **Google OAuth via Supabase Auth**
 - **Database**: **Supabase PostgreSQL**
 - **ORM**: **Prisma ORM 7.10**
@@ -356,16 +356,34 @@ Completed implementation:
 - Generic application-level notification capability (`Notification`) is implemented as a user-recipient persistence layer.
 - Notifications answer: _What should a specific application user be informed about?_
 - Recipient-oriented notifications support optional `companyId`, read/unread states (`readAt`), optional actor metadata, and unread count helpers.
-- Current backend notification consumers include invitation events and other future app-level alerts. Email and push delivery remain deferred.
-- **Current scope limitation**:
-  - The global notification bell and full notification center are not implemented yet.
-  - Notification UI and popover experiences remain pending.
+- Invitation events are the first notification type. The global provider, bell, unread counter, and responsive popover are implemented.
+- A nullable generic `dedupeKey` with a unique constraint supports idempotent notification creation; the Prisma migration has been applied.
+- Pagination, full history page, real-time updates, email, and push remain deferred.
 
 ---
 
 ## Phase 5 — Invitations & Notifications
 
-### Summary of Latest Development Session (November 22, 2026)
+### Summary of Latest Development Session (December 23, 2026)
+
+Phases 5.8 and 5.9 complete the recipient invitation experience and the first global notification surface.
+
+- `/home` displays **Received Invitations** above Your Companies. It remains as a temporary fallback while the global notification experience is evaluated; decide whether to retain or remove it when development resumes.
+- A shared `NotificationProvider` in `app/layout.tsx` backs the desktop sidebar and mobile-header bells on Home and company workspaces. It keeps the unread count and notification state consistent across those entry points.
+- The responsive popover supports All, Unread, and Action Required filters, mark-all-as-read, loading/empty/error states, and the 30 most recent results per filter.
+- Notification interactions are resolved by a typed registry: informational items mark as read, navigational items use validated internal paths, invitation items open the invitation response dialog, and unknown types fall back to informational behavior.
+- Opening an invitation notification marks the notification read but does not alter the invitation. The dialog reloads current invitation state server-side and only offers actions for a valid, pending, verified-recipient invitation.
+- Invitation acceptance and decline reuse the existing authorized server actions. Acceptance creates membership in the existing transaction; successful responses refresh notification state and the current route without navigating away.
+- `getMyPendingInvitations()` supplies verified-recipient discovery. Reconciliation creates missing invitation notifications for registered recipients, recognizes existing notification metadata, and uses the generic nullable `Notification.dedupeKey` unique key/upsert for concurrent idempotency. Backfilling a legacy notification's key leaves `readAt` unchanged.
+- The additive Prisma migration adding `dedupeKey` has been applied.
+- Notification queries and mutations derive the recipient server-side. Invitation details/actions verify the authenticated recipient email; notification metadata is not sent to the browser, and tokens/token hashes are never selected.
+- Notification state is held in the root client provider and is not explicitly keyed to an auth user or subscribed to auth changes. The current sign-out path performs a full-page navigation, but an in-place account/session switch or sign-out in another tab could leave stale in-memory notification state until reload; this remains an isolation concern to revisit.
+
+**Verification status:** All 20 sender-side manual tests passed. Recipient invitation discovery, acceptance/membership creation, unread count, notification history, and Action Required behavior were manually verified. Remaining runtime cases (including unauthorized/stale/concurrent invitation responses and responsive/accessibility edge cases) are deferred, not failed. `npm run lint`, `npm run type-check`, `npm run build`, Prisma validation, `git diff --check`, and all 9 automated tests passed.
+
+**Intentional limitations:** The popover returns 30 recent results per filter and has no pagination or full-history page. There are no real-time subscriptions, notification preferences, email, or push delivery.
+
+### Previous Invitation Management Session (November 22, 2026)
 
 During the November 22, 2026 session, development focused on completing the sent invitation management experience inside the company workspace, introducing advanced multi-select filtering, implementing invitation revocation with a confirmation dialog, and standardizing reusable UI components.
 
@@ -473,76 +491,35 @@ All future frontend development MUST strictly follow these 16 UI conventions:
 
 ## Verification Status & Implementation Boundaries
 
-### Verification Already Performed
+### Verification Completed
 
-- `npm run lint`: Passed with zero errors.
-- `npm run type-check`: Passed with zero TypeScript errors.
-- Visual inspection: Earlier visual verification performed on the initial Invitations table and filter layout.
+- Sender-side invitation behavior: all 20 manual tests passed.
+- Recipient invitation discovery, acceptance/membership creation, unread count, notification history, and Action Required behavior: manually verified.
+- `npm run lint`, `npm run type-check`, `npm run build`, Prisma validation, `git diff --check`, and 9 automated tests: passed.
 
 ### Implemented Code vs. Runtime Verification Status
 
-- **Implemented in Repository**:
-  - `InviteMemberDialog` integrated with `createInvitationAction()`.
-  - Members / Invitations tabbed route layout with server-side protection.
-  - `MultiSelector` component and integration into both tabs.
-  - Multi-status filter with `PENDING` default, multiple selection, and `ALL` empty selection.
-  - Multi-role filter for invitations (`inviteRoles`).
-  - Effective expiration query handling in Prisma.
-  - `RevokeInvitationButton` and `ConfirmationDialog`.
-  - `revokeInvitationAction()` with atomic conditional updates.
-  - Global toast feedback.
-- **Unverified Runtime Behavior (Pending Live Testing)**:
-  - Multi-status invitation filtering combinations in the live database.
-  - Combined role and status filter queries in PostgreSQL.
-  - Empty status selection (`status=ALL`) query execution.
-  - Default `PENDING` restoration upon clearing filters.
-  - Pagination boundary conditions across filtered result sets.
-  - Live execution of `ConfirmationDialog` confirm/cancel actions.
-  - Live revocation success and failure toast feedback.
-  - Permission denial behavior when non-permitted users attempt direct navigation to `?tab=invitations`.
-  - Immediate appearance of newly created invitations in the list after modal submission.
+Remaining live scenarios—including unauthorized recipients, expiry/revocation and concurrent responses, responsive/accessibility edge cases, and any unverified filter/revocation edge cases—are **deferred, not failed**. Do not report these as manually verified until tested.
 
 ---
 
-## EXACT NEXT TASK
+## Exact Next Development Milestone — Phase 4.3: Member Administration
 
-### Step 1: Verification Protocol for Latest Phase 5 Changes
+Before Phase 6 — Business Core:
 
-Before writing new features, verify the implemented invitation management functionality:
+1. Review the current `CompanyMembership`, RBAC, company-member UI, and ownership rules; define the permitted role-change/removal matrix.
+2. Implement server-authorized role changes and member removal, preserving tenant scoping and the invariant that every company retains at least one `OWNER`.
+3. Prevent demotion or removal of the final owner; require the existing ownership-transfer policy for ownership changes. Use atomic/conditional database operations where races could violate invariants.
+4. Add focused tests for permissions, owner invariants, and concurrent changes; manually verify the member-management flows.
+5. Run lint, type-check, build, Prisma validation when schema changes, tests, and `git diff --check`; update the relevant documentation after verification.
 
-1. Verify multi-status invitation filtering (`PENDING`, `ACCEPTED`, `DECLINED`, `EXPIRED`, `REVOKED`).
-2. Verify combined role (`inviteRoles`) and status (`status`) filtering.
-3. Verify empty status selection (`status=ALL` showing all records).
-4. Verify default `PENDING` behavior when parameters are cleared.
-5. Verify pagination reset on filter changes and correct pagination navigation.
-6. Verify `ConfirmationDialog` opening, cancellation, and confirmation flows.
-7. Verify revocation success, error handling, atomic updates, and route revalidation.
-8. Verify toast feedback for creation and revocation.
-9. Verify authorization restrictions (`members.invite` guard on tab and action).
-10. Verify fresh invitation appearance after creation; add or verify `router.refresh()` only if necessary.
-11. Run `npm run lint`, `npm run type-check`, and `npm run build`.
+Then proceed to Phase 6 — Business Core.
 
-### Step 2: Next Major Feature — RECEIVED INVITATIONS (Recipient UX)
+### Decisions and Deferred Work
 
-Implement the recipient-side invitation experience allowing authenticated users to review and respond to invitations sent to their email address.
-
-**Expected Scope**:
-
-- Display pending invitations belonging to the authenticated user's verified email.
-- Integrate the existing `getMyPendingInvitations()` query (`features/invitations/queries.ts`).
-- Provide clear Accept and Decline actions.
-- Reuse `acceptInvitationAction()` and `declineInvitationAction()` (`lib/actions/invitations.ts`).
-- Ensure `CompanyMembership` is created atomically upon acceptance.
-- Refresh company memberships and user context after acceptance so the new company appears in the user's workspace.
-- Handle expired, revoked, or otherwise unavailable invitations gracefully.
-- Preserve company tenant isolation and recipient email verification boundaries.
-
-### Step 3: Notification Center & UX (Following Recipient Invitations)
-
-- Global notification bell in the application navigation header.
-- Unread notification count badge.
-- Notification popover with recent events and mark-as-read capability.
-- Full notification history surface.
+- **Pending product decision:** Reassess whether to keep or remove the Received Invitations section on `/home`. It remains in place as a fallback for now.
+- Notification pagination and a full history page, real-time updates, and email/push delivery are deferred. The current 30-item limit per filter is intentional.
+- Revisit notification provider session isolation before adding in-place account switching or relying on cross-tab auth changes; no auth-state subscription or explicit user-keyed provider reset is currently implemented.
 
 ---
 

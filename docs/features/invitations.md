@@ -11,7 +11,7 @@ During the November 22, 2026 development session, the company workspace members 
 
 Additionally, the invitation creation modal (`InviteMemberDialog`) is integrated with the `createInvitationAction()` server action, providing client-side and server-side validation, duplicate prevention, role-policy enforcement, seven-day expiration, and global toast notifications.
 
-> **Implementation vs. Verification Note**: While the invitation creation flow and base UI components passed lint, type-check, and visual review in earlier testing, the newly introduced multi-status filter combinations, empty status selection, and confirmation dialog revocation flow are implemented in code but await full end-to-end runtime verification in the live database.
+> **Implementation vs. Verification Note**: All 20 sender-side manual tests passed. Recipient invitation discovery, acceptance/membership creation, unread count, notification history, and Action Required behavior were also manually verified. Remaining runtime scenarios are deferred, not failed; see [HANDOFF](../HANDOFF.md) for the current verification boundary and next milestone.
 
 ---
 
@@ -165,6 +165,20 @@ The page layout (`app/companies/[slug]/members/page.tsx` and `features/companies
 
 ---
 
+## Recipient Invitation Experience (Phase 5.8)
+
+Authenticated users can discover invitations addressed to their verified email on `/home`, including users who do not yet belong to a company. The Received Invitations section displays the company, assigned role, inviter, expiration, and independent Accept and Decline controls. It hides when there are no pending invitations and remains temporarily alongside global notifications as a fallback; decide whether to keep or remove it when development resumes.
+
+The invitation notification provides a second entry point. Its response dialog retrieves the current invitation state server-side and displays the same invitation context. A notification is marked read when opened, but this does not change invitation status. Actions are available only while the invitation is pending, unexpired, and belongs to the authenticated user's verified email.
+
+- Acceptance reuses `acceptInvitationAction()` and its existing atomic membership-creation logic. On success, the UI reports success, removes the item from pending views, refreshes notification state and the company directory, and keeps the user on the current page.
+- Decline reuses `declineInvitationAction()`, requires `ConfirmationDialog`, and creates no membership. On success, the UI reports success and refreshes notification state.
+- Per-invitation loading prevents duplicate submissions without blocking responses to other invitations. Current server state governs expired, revoked, accepted, declined, and concurrent responses.
+- Invitation discovery and response do not require a corresponding Notification record. Reconciliation creates missing notifications for verified recipients; the Invitation remains the source of truth.
+- Recipient identity is derived and checked server-side. Invitation tokens and token hashes are not exposed to the notification UI.
+
+---
+
 ## Authorization & Policy Matrix
 
 ### Permissions Required
@@ -211,15 +225,15 @@ During this implementation, reusable UI components were introduced or consumed:
 
 ---
 
-## Current Status & Next Tasks
+## Current Status
 
 | Area                                    | Status                       | Details                                                                                                       |
 | :-------------------------------------- | :--------------------------- | :------------------------------------------------------------------------------------------------------------ |
 | **Backend Invitation Foundation**       | **Completed**                | Models, tokens, hashing, recipient matching, actions, queries.                                                |
 | **Invite Member Modal**                 | **Implemented**              | RHF + Zod form, server action integration, toast feedback.                                                    |
 | **Members / Invitations Tabs**          | **Implemented**              | Protected tab switching, URL synchronization.                                                                 |
-| **Multi-Status & Role Filters**         | **Implemented (Unverified)** | Multi-select filters, default PENDING, `ALL` handling, effective expiration queries. Runtime testing pending. |
-| **Invitation Revocation Flow**          | **Implemented (Unverified)** | Revoke button, confirmation dialog, atomic server action, toast feedback. Runtime testing pending.            |
-| **Received Invitations (Recipient UX)** | **Planned (Next)**           | UI for authenticated users to view (`getMyPendingInvitations`), accept, and decline invitations.              |
-| **Notification Center / Bell**          | **Planned**                  | Global header bell, unread count badge, notification popover.                                                 |
+| **Multi-Status & Role Filters**         | **Implemented**              | Multi-select filters, default PENDING, `ALL` handling, effective expiration queries; remaining edge scenarios deferred. |
+| **Invitation Revocation Flow**          | **Implemented**              | Revoke button, confirmation dialog, atomic server action, toast feedback; remaining edge scenarios deferred.  |
+| **Received Invitations (Recipient UX)** | **Implemented**              | Home fallback plus notification response dialog; core recipient discovery/acceptance behavior manually verified. |
+| **Global Notifications**                | **Implemented**              | Provider, responsive bells/popover, filters, unread state, typed interactions, and invitation action; core recipient behavior manually verified. |
 | **Outbound Email Delivery**             | **Deferred**                 | Background email delivery service (tokens currently stored as SHA-256 hashes).                                |

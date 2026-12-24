@@ -17,12 +17,15 @@ export type CreateNotificationInput = {
   message: string;
   link?: string | null;
   metadata?: Prisma.InputJsonValue | null;
+  dedupeKey?: string | null;
 };
 
 export type NotificationQueryOptions = {
   companyId?: string;
   limit?: number;
   skip?: number;
+  notificationIds?: string[];
+  unreadOnly?: boolean;
 };
 
 function notificationWhere(
@@ -40,9 +43,10 @@ function boundedLimit(limit = 5): number {
 }
 
 export async function createNotification(
-  input: CreateNotificationInput
+  input: CreateNotificationInput,
+  client?: Prisma.TransactionClient,
 ): Promise<Notification> {
-  const prisma = await getPrismaClient();
+  const prisma = client ?? (await getPrismaClient());
   const type = input.type.trim();
   const title = input.title.trim();
   const message = input.message.trim();
@@ -51,22 +55,31 @@ export async function createNotification(
     throw new Error("Notification type, title, and message are required.");
   }
 
-  return prisma.notification.create({
-    data: {
-      recipientId: input.recipientId,
-      companyId: input.companyId ?? null,
-      actorType: input.actorType ?? "SYSTEM",
-      actorId: input.actorId ?? null,
-      type,
-      title,
-      message,
-      link: input.link ?? null,
-      metadata:
-        input.metadata === null || input.metadata === undefined
-          ? undefined
-          : input.metadata,
-    },
-  });
+  const data = {
+    recipientId: input.recipientId,
+    companyId: input.companyId ?? null,
+    actorType: input.actorType ?? "SYSTEM",
+    actorId: input.actorId ?? null,
+    type,
+    title,
+    message,
+    link: input.link ?? null,
+    metadata:
+      input.metadata === null || input.metadata === undefined
+        ? undefined
+        : input.metadata,
+    dedupeKey: input.dedupeKey ?? null,
+  };
+
+  if (input.dedupeKey) {
+    return prisma.notification.upsert({
+      where: { dedupeKey: input.dedupeKey },
+      create: data,
+      update: {},
+    });
+  }
+
+  return prisma.notification.create({ data });
 }
 
 export async function countUnreadNotificationsForUser(
@@ -90,7 +103,13 @@ export async function getNotificationsForUser(
   }
 
   return prisma.notification.findMany({
-    where: notificationWhere(userId, options.companyId),
+    where: {
+      ...notificationWhere(userId, options.companyId),
+      ...(options.notificationIds
+        ? { id: { in: options.notificationIds } }
+        : {}),
+      ...(options.unreadOnly ? { readAt: null } : {}),
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: boundedLimit(options.limit),
     skip,

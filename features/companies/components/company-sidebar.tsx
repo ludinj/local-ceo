@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AppIcon, type AppIconName } from "@/components/ui/app-icon";
 import { SignOutButton } from "@/components/sign-out-button";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { Typography } from "@/components/ui/typography";
 import type { Company, CompanyMembership } from "@/lib/generated/prisma/client";
 
@@ -98,18 +99,21 @@ export function CompanySidebar({
       <div className="p-4 space-y-6 overflow-y-auto">
         {/* Navigation Top: Return to Home / Company Switcher */}
         <div className="space-y-3">
-          <Link
-            href="/home"
-            className="flex items-center gap-2 px-2 py-1 rounded-md text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <AppIcon name="arrow-left" size={14} />
-            <Typography
-              variant="small"
-              className="text-xs font-medium text-inherit"
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/home"
+              className="flex items-center gap-2 px-2 py-1 rounded-md text-muted-foreground hover:text-foreground transition-colors"
             >
-              Switch Company
-            </Typography>
-          </Link>
+              <AppIcon name="arrow-left" size={14} />
+              <Typography
+                variant="small"
+                className="text-xs font-medium text-inherit"
+              >
+                Switch Company
+              </Typography>
+            </Link>
+            <NotificationBell placement="sidebar" />
+          </div>
 
           {/* Selected Company Header Card */}
           <div className="flex items-center justify-between rounded-xl border border-sidebar-border bg-sidebar-accent/40 p-3">

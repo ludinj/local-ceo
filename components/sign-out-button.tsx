@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { AppIcon } from "@/components/ui/app-icon";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -17,7 +16,6 @@ export function SignOutButton({
   variant = "subtle",
 }: SignOutButtonProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const router = useRouter();
 
   const handleSignOut = async () => {
     try {
@@ -25,10 +23,13 @@ export function SignOutButton({
 
       const supabase = createClient();
 
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
 
-      router.push("/login");
-      router.refresh();
+      if (error) {
+        throw error;
+      }
+
+      window.location.replace("/login");
     } catch (err) {
       console.error("Failed to sign out:", err);
       setIsSigningOut(false);

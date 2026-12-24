@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   BarChart3,
+  Bell,
   Briefcase,
   Building2,
   ChevronDown,
@@ -24,6 +25,7 @@ import {
 
 const icons = {
   home: Home,
+  bell: Bell,
   building: Building2,
   "log-out": LogOut,
   "arrow-left": ArrowLeft,
