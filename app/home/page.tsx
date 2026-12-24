@@ -9,6 +9,8 @@ import { CompanyFilters } from "@/features/companies/components/company-filters"
 import { CompanyList } from "@/features/companies/components/company-list";
 import { CompanyListSkeleton } from "@/features/companies/components/company-list-skeleton";
 import { getUserCompanyIndustries } from "@/features/companies/queries";
+import { ReceivedInvitations } from "@/features/invitations/components/received-invitations";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 
 interface HomePageProps {
   searchParams: Promise<{
@@ -56,6 +58,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <NotificationBell placement="header" />
             <span className="text-xs text-muted-foreground truncate max-w-35">
               {userEmail}
             </span>
@@ -70,6 +73,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               Manage and access your companies from one place.
             </Typography>
           </div>
+
+          <Suspense fallback={null}>
+            <ReceivedInvitations />
+          </Suspense>
 
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-4">

@@ -1,38 +1,19 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
-import { syncApplicationUser } from "@/lib/auth/sync-user";
-import { createClient } from "@/lib/supabase/server";
 import { getCompanyContext } from "@/lib/auth/company-context";
 import { requirePermission } from "@/lib/auth/rbac";
+import { getAuthenticatedInvitationRecipient } from "@/lib/invitations/recipient";
 import { INVITABLE_ROLES } from "@/lib/invitations/policy";
 import type { InvitationStatus, Prisma } from "@/lib/generated/prisma/client";
 
 export async function getMyPendingInvitations() {
-  const user = await syncApplicationUser();
-  const supabase = await createClient();
-
-  const {
-    data: { user: authUser },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (
-    error ||
-    !authUser ||
-    !authUser.email ||
-    !authUser.email_confirmed_at ||
-    authUser.id !== user.id
-  ) {
-    throw new Error("A verified authenticated user is required.");
-  }
-
-  const normalizedEmail = authUser.email.trim().toLowerCase();
+  const recipient = await getAuthenticatedInvitationRecipient();
 
   return prisma.invitation.findMany({
     where: {
       invitedEmail: {
-        equals: normalizedEmail,
+        equals: recipient.email,
         mode: "insensitive",
       },
       status: "PENDING",
@@ -42,7 +23,7 @@ export async function getMyPendingInvitations() {
       company: {
         memberships: {
           none: {
-            userId: user.id,
+            userId: recipient.id,
           },
         },
       },
@@ -70,7 +51,6 @@ export async function getMyPendingInvitations() {
       },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 50,
   });
 }
 

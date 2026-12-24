@@ -8,6 +8,8 @@ import { requirePermission } from "@/lib/auth/rbac";
 import { syncApplicationUser } from "@/lib/auth/sync-user";
 import { getAuthenticatedInvitationRecipient } from "@/lib/invitations/recipient";
 import { INVITABLE_ROLES } from "@/lib/invitations/policy";
+import { createNotification } from "@/lib/notifications/service";
+import type { InvitationStatus } from "@/lib/generated/prisma/client";
 
 import {
   generateInvitationToken,
@@ -151,8 +153,8 @@ export async function createInvitationAction(
       // Only existing users can receive in-app
       // notifications immediately.
       if (existingUser) {
-        await tx.notification.create({
-          data: {
+        await createNotification(
+          {
             recipientId: existingUser.id,
             companyId,
             actorType: "USER",
@@ -168,8 +170,10 @@ export async function createInvitationAction(
               role: targetRole,
             },
             link: "/home",
+            dedupeKey: `invitation:${invitation.id}`,
           },
-        });
+          tx,
+        );
       }
 
       return invitation.id;
@@ -228,6 +232,139 @@ type InvitationResponseResult =
       success: false;
       error: string;
     };
+
+export type InvitationNotificationStatus =
+  | InvitationStatus
+  | "ALREADY_MEMBER"
+  | "UNAVAILABLE";
+
+export type InvitationNotificationDetailsResult =
+  | {
+      success: true;
+      details: {
+        invitationId: string;
+        companyName: string;
+        role: string;
+        inviterLabel: string;
+        expiresAt: string;
+        status: InvitationNotificationStatus;
+        canRespond: boolean;
+      };
+    }
+  | {
+      success: false;
+      error: string;
+    };
+
+function getInvitationIdFromMetadata(metadata: unknown): string | null {
+  if (
+    metadata &&
+    typeof metadata === "object" &&
+    !Array.isArray(metadata) &&
+    "invitationId" in metadata &&
+    typeof metadata.invitationId === "string"
+  ) {
+    return metadata.invitationId;
+  }
+
+  return null;
+}
+
+export async function getInvitationNotificationDetailsAction(
+  notificationId: string,
+): Promise<InvitationNotificationDetailsResult> {
+  try {
+    const recipient = await getAuthenticatedInvitationRecipient();
+
+    if (typeof notificationId !== "string" || !UUID_REGEX.test(notificationId)) {
+      return { success: false, error: "Invitation not found." };
+    }
+
+    const notification = await prisma.notification.findFirst({
+      where: {
+        id: notificationId,
+        recipientId: recipient.id,
+        type: "INVITATION",
+      },
+      select: { metadata: true },
+    });
+    const invitationId = getInvitationIdFromMetadata(notification?.metadata);
+
+    if (!invitationId || !UUID_REGEX.test(invitationId)) {
+      return { success: false, error: "Invitation not found." };
+    }
+
+    const invitation = await prisma.invitation.findUnique({
+      where: { id: invitationId },
+      select: {
+        companyId: true,
+        invitedEmail: true,
+        role: true,
+        status: true,
+        expiresAt: true,
+        company: { select: { name: true } },
+        inviter: { select: { name: true, email: true } },
+      },
+    });
+
+    if (
+      !invitation ||
+      invitation.invitedEmail.trim().toLowerCase() !== recipient.email
+    ) {
+      return { success: false, error: "Invitation not found." };
+    }
+
+    const membership = await prisma.companyMembership.findUnique({
+      where: {
+        userId_companyId: {
+          userId: recipient.id,
+          companyId: invitation.companyId,
+        },
+      },
+      select: { id: true },
+    });
+
+    const now = new Date();
+    let status: InvitationNotificationStatus = invitation.status;
+
+    if (status === "PENDING") {
+      if (invitation.expiresAt <= now) {
+        status = "EXPIRED";
+      } else if (membership) {
+        status = "ALREADY_MEMBER";
+      } else if (!INVITABLE_ROLES.some((role) => role === invitation.role)) {
+        status = "UNAVAILABLE";
+      }
+    }
+
+    return {
+      success: true,
+      details: {
+        invitationId,
+        companyName: invitation.company.name,
+        role: invitation.role,
+        inviterLabel: invitation.inviter.name?.trim() || invitation.inviter.email,
+        expiresAt: invitation.expiresAt.toISOString(),
+        status,
+        canRespond: status === "PENDING",
+      },
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === "UNAUTHENTICATED" ||
+        error.message === "EMAIL_NOT_VERIFIED")
+    ) {
+      return { success: false, error: "A verified login is required." };
+    }
+
+    console.error("Load invitation notification failed:", error);
+    return {
+      success: false,
+      error: "Unable to load this invitation.",
+    };
+  }
+}
 
 export async function acceptInvitationAction(
   invitationId: string

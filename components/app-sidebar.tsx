@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SignOutButton } from "@/components/sign-out-button";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { AppIcon } from "./ui/app-icon";
 
 interface AppSidebarProps {
@@ -12,13 +13,16 @@ export function AppSidebar({ userEmail, userName }: AppSidebarProps) {
     <aside className="w-64 shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground  flex-col justify-between hidden md:flex min-h-screen">
       <div className="p-6 space-y-8">
         {/* Brand */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-bold text-sm">
-            LC
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-bold text-sm">
+              LC
+            </div>
+            <span className="font-semibold text-lg tracking-tight text-sidebar-foreground">
+              Local CEO
+            </span>
           </div>
-          <span className="font-semibold text-lg tracking-tight text-sidebar-foreground">
-            Local CEO
-          </span>
+          <NotificationBell placement="sidebar" />
         </div>
 
         {/* Navigation */}
